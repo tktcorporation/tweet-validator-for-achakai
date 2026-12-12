@@ -19,5 +19,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["scripts/**/*.ts", "netlify/functions/**/*.ts"]
+  "include": ["scripts/**/*.ts", "netlify/functions/**/*.ts"],
+  "exclude": ["scripts/docs-lifecycle", "scripts/generate-agent-adapters.ts"]
 }

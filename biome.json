@@ -9,7 +9,15 @@
       "!.devcontainer",
       "!.devenv",
       "!.devenv.json",
-      "!.claude"
+      "!.claude",
+      "!.codex",
+      "!.cursor",
+      "!.config",
+      "!.herdr",
+      "!.ziku",
+      "!scripts/docs-lifecycle",
+      "!scripts/generate-agent-adapters.ts",
+      "!tools/agent-fleet"
     ]
   },
   "formatter": {
