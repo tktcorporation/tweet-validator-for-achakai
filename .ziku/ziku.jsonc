@@ -69,6 +69,11 @@
     ".claude/guides/tools/cursor.md",
     ".claude/guides/tools/cloud-review.md",
     ".codex/cloud-pr-feedback.cjs",
-    ".codex/create-reviewed-pr.cjs"
+    ".codex/create-reviewed-pr.cjs",
+    ".claude/skills/ui-first-user-check",
+    ".claude/skills/legal-doc-writing",
+    ".claude/skills/handoff",
+    ".github/workflows/pull-request-metadata.yml",
+    ".claude/hooks/prompt-routes.json"
   ]
 }
