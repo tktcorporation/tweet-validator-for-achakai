@@ -8,6 +8,8 @@ import {
   generateScheduleAnnouncement,
   generateDiscordWeeklyMessage,
   fetchScheduleFromSheet,
+  buildScheduleSheetUrl,
+  SCHEDULE_SHEET_GIDS,
 } from './fetchSheetSchedule';
 
 describe('parseCSV', () => {
@@ -133,6 +135,38 @@ describe('parseScheduleCSV', () => {
   it('returns empty array for invalid CSV', () => {
     expect(parseScheduleCSV('')).toEqual([]);
     expect(parseScheduleCSV('no,schedule,data')).toEqual([]);
+  });
+
+  it('2027年のスプレッドシートレイアウト（お休み週と確定済み週）を正しくパースする', () => {
+    const csv2027 = [
+      '"チェックが入っていたら確定分","TRUE","TRUE"',
+      '"開催予定日","2027/01/03","2027/01/10"',
+      '"開催回数","","294"',
+      '"ワールド名","","SheepTopia"',
+      '"作者","","Mankey"',
+      '"url","","https://vrchat.com/home/world/wrld_0255bfa4-61fc-40fb-bdea-b9400fa487f9/info"',
+      '"備考欄","お休みです","２０２７年の干支はヒツジです"',
+    ].join('\n');
+    const entries = parseScheduleCSV(csv2027);
+    expect(entries).toHaveLength(2);
+
+    // 2027/01/03 はお休み
+    expect(entries[0].date).toBe('2027/01/03');
+    expect(entries[0].meetingNumber).toBeNull();
+    expect(entries[0].confirmed).toBe(true);
+
+    // 2027/01/10 は第294回 SheepTopia
+    expect(entries[1].date).toBe('2027/01/10');
+    expect(entries[1].meetingNumber).toBe(294);
+    expect(entries[1].worldName).toBe('SheepTopia');
+    expect(entries[1].creator).toBe('Mankey');
+    expect(entries[1].worldUrl).toBe(
+      'https://vrchat.com/home/world/wrld_0255bfa4-61fc-40fb-bdea-b9400fa487f9/info',
+    );
+    expect(entries[1].confirmed).toBe(true);
+
+    const targetEntry = findEntryByDate(entries, new Date(2027, 0, 10));
+    expect(targetEntry?.worldName).toBe('SheepTopia');
   });
 });
 
@@ -532,5 +566,59 @@ describe('fetchScheduleFromSheet', () => {
     await expect(fetchScheduleFromSheet()).rejects.toThrow(
       'Failed to fetch schedule: 500',
     );
+  });
+
+  it('400エラー時にデフォルトURL（gidなし）にフォールバックしてパースする', async () => {
+    const csv = [
+      '"開催予定日","2027/01/10"',
+      '"開催回数","294"',
+      '"ワールド名","SheepTopia"',
+    ].join('\n');
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(new Response('Bad Request', { status: 400 }))
+      .mockResolvedValueOnce(new Response(csv, { status: 200 }));
+
+    const entries = await fetchScheduleFromSheet(2026);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].worldName).toBe('SheepTopia');
+    expect(entries[0].meetingNumber).toBe(294);
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('フォールバック先も非 2xx の場合は例外を投げる', async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(new Response('Bad Request', { status: 400 }))
+      .mockResolvedValueOnce(new Response('Not Found', { status: 404 }));
+
+    await expect(fetchScheduleFromSheet(2026)).rejects.toThrow(
+      'Failed to fetch schedule: 404',
+    );
+  });
+
+  it('500エラー時はフォールバックせず直ちに例外を投げる', async () => {
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      new Response('', { status: 500 }),
+    );
+    await expect(fetchScheduleFromSheet(2027)).rejects.toThrow(
+      'Failed to fetch schedule: 500',
+    );
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('buildScheduleSheetUrl', () => {
+  it('2027年のURLに正しいGIDが含まれる', () => {
+    const url = buildScheduleSheetUrl(2027);
+    expect(url).toContain('gid=437442214');
+  });
+
+  it('2026年のURLに2026年用GIDが含まれる', () => {
+    const url = buildScheduleSheetUrl(2026);
+    expect(url).toContain(`gid=${SCHEDULE_SHEET_GIDS[2026]}`);
+  });
+
+  it('未登録の年または未指定の場合はgidパラメータなしのデフォルトURLを返す', () => {
+    expect(buildScheduleSheetUrl(2099)).not.toContain('gid=');
+    expect(buildScheduleSheetUrl()).not.toContain('gid=');
   });
 });

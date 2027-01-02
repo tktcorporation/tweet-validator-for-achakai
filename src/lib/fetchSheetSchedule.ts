@@ -1,7 +1,30 @@
 import { DEFAULT_EVENT_TIME, HASHTAG } from './tweetTemplate';
 
-const SPREADSHEET_ID = '1ZVTxdMsSbfTX_0RCDajiR2VeDWETeabBUnNhyd4IYrg';
-const SCHEDULE_SHEET_GID = '342034787';
+export const SPREADSHEET_ID = '1ZVTxdMsSbfTX_0RCDajiR2VeDWETeabBUnNhyd4IYrg';
+
+/**
+ * 年ごとの開催予定シート GID。
+ * スプレッドシートは年ごとに新しいタブ（例: 「2027開催予定ワールド」）が作られ、
+ * タブ GID は Google スプレッドシートにより自動採番される。
+ * 新年になったらこのマップに新しい年の GID を追加する。
+ */
+export const SCHEDULE_SHEET_GIDS: Record<number, string> = {
+  2026: '342034787',
+  2027: '437442214',
+};
+
+/**
+ * スプレッドシート CSV エクスポート URL を構築する。
+ * 該当年が GID マップに存在する場合はその GID を使用し、
+ * 未指定または未登録の場合は gid なしのデフォルト URL（先頭シート）を返す。
+ */
+export function buildScheduleSheetUrl(year?: number): string {
+  const gid = year ? SCHEDULE_SHEET_GIDS[year] : undefined;
+  if (gid) {
+    return `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${gid}`;
+  }
+  return `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv`;
+}
 
 // シートの行ヘッダー文言。CSVレスポンスの妥当性チェックと行抽出の両方が
 // 同じ文言を参照する必要があるため定数化する。
@@ -21,9 +44,19 @@ export interface ScheduleEntry {
   worldDescription: string;
 }
 
-export async function fetchScheduleFromSheet(): Promise<ScheduleEntry[]> {
-  const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${SCHEDULE_SHEET_GID}`;
-  const response = await fetch(url);
+export async function fetchScheduleFromSheet(
+  year: number = new Date().getFullYear(),
+): Promise<ScheduleEntry[]> {
+  const primaryUrl = buildScheduleSheetUrl(year);
+  let response = await fetch(primaryUrl);
+
+  // 過去年タブが削除されている場合、Google Sheets は 400 を返す。
+  // その場合、先頭シート（gid 指定なし）へのフォールバックを試みる。
+  if (response.status === 400 && primaryUrl.includes('gid=')) {
+    const fallbackUrl = buildScheduleSheetUrl();
+    response = await fetch(fallbackUrl);
+  }
+
   if (!response.ok)
     throw new Error(`Failed to fetch schedule: ${response.status}`);
   const csv = await response.text();
